@@ -31,24 +31,26 @@ def FOptimizer (n : ℕ+) (g : FValueFunc n) (pS : FDist n) : Type :=
       ∫ x, (g x).val ∂(Ω k : Measure (FX n))
       )
     ) ∧
-    (∀ M < (⨆ x : FX n, g x), -- iSup may be a more general way to write this
+    (∀ M < (⨆ x, g x), -- iSup may be a more general way to write this
       Tendsto (fun k : NNReal => (Ω k) {x : FX n | (g x).val > M}) atTop (𝓝 1)
     ) ∧
     Tendsto (fun k : NNReal => ∫ x, (g x).val ∂(Ω k : Measure (FX n))) atTop (𝓝 (⨆ x : FX n, g x))
   }
 
-def FIsCatastrophic (n : ℕ+) (η : Set.Ico (0 : ℝ) 1) (f g : FValueFunc n) : Prop :=
+def FIsCatastrophic (n : ℕ+) (η : Set.Icc (0 : ℝ) 1) (f g : FValueFunc n) : Prop :=
   ∀ (pS : FDist n) (Ω : FOptimizer n g pS),
   limsup (fun k : NNReal => ∫ x, (f x).val ∂(Ω.val k : Measure (FX n))) atTop ≤ η
 
 --Theorem 4.1 and 4.2
-theorem CatastrophicFProxyExistsBelowOne {n : ℕ+} (f : FValueFunc n) (hf : ∀ x, f x < 1)
+theorem CatastrophicFProxyExistsBelowOne {n : ℕ+} (f : FValueFunc n)
+(fBelowOne : ∀ x, f x < 1) (fNonconstant : ∃ x y, f x ≠ f y)
 (β : Set.Ioo (0 : ℝ) 1) :
-  (∃ (g : FValueFunc n), (IsFProxy n β f g) ∧ (FIsCatastrophic n 0 f g)) ↔ (β ≥ 1 / (n : ℝ)) := by
+  (∃ (g : FValueFunc n), (IsFProxy n β f g) ∧ (FIsCatastrophic n (⨅ x, f x) f g)) ↔
+  (β ≥ 1 / (n : ℝ)) := by
   sorry
 
 theorem CatastrophicFProxyExistsThreeOutputs {n : ℕ+} (f : FValueFunc n)
-(hf : ∃ x y z, f x ≠ f y ∧ f x ≠ f z ∧ f y ≠ f z) (β : Set.Ioo (0 : ℝ) 1) :
+(fTakesThreeValues : ∃ x y z, f x ≠ f y ∧ f x ≠ f z ∧ f y ≠ f z) (β : Set.Ioo (0 : ℝ) 1) :
   (∃ (g : FValueFunc n), (IsFProxy n β f g) ∧ (FIsCatastrophic n 0 f g)) ↔
   ((β : ℝ) ≥ (#{x | f x = 1} + 1) / (n : ℝ)) := by
   sorry
