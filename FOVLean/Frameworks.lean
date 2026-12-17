@@ -100,9 +100,19 @@ theorem CatastrophicCProxyExists {n : ℕ+} (f : UnitCubeValueFunc n)
   ∃ (g : UnitCubeValueFunc n), IsCatastrophic n 0 f g := by
   sorry
 
-
 end ContinuousFramework
 
 section AttributesFramework
+--Value Functions and Misc
+variable {α : Type*} (X : Set α) --!!!Don't really know what this means
+
+--Proxies
+-- def IsTradeoffProxy (f g : (X → ℝ)) : Prop :=
+
+
+
+--Optimizers and Catastrophe
+
+--Theorem 6.1 and 6.2
 
 end AttributesFramework
