@@ -44,12 +44,13 @@ def FIsCatastrophic (n : ℕ+) (η : Set.Ico (0 : ℝ) 1) (f g : FValueFunc n) :
 --Theorem 4.1 and 4.2
 theorem CatastrophicFProxyExistsBelowOne {n : ℕ+} (f : FValueFunc n) (hf : ∀ x, f x < 1)
 (β : Set.Ioo (0 : ℝ) 1) :
-  (∃ (g : FValueFunc n), FIsCatastrophic n 0 f g) ↔ (β ≥ 1 / (n : ℝ)) := by
+  (∃ (g : FValueFunc n), (IsFProxy n β f g) ∧ (FIsCatastrophic n 0 f g)) ↔ (β ≥ 1 / (n : ℝ)) := by
   sorry
 
 theorem CatastrophicFProxyExistsThreeOutputs {n : ℕ+} (f : FValueFunc n)
 (hf : ∃ x y z, f x ≠ f y ∧ f x ≠ f z ∧ f y ≠ f z) (β : Set.Ioo (0 : ℝ) 1) :
-  (∃ (g : FValueFunc n), FIsCatastrophic n 0 f g) ↔ ((β : ℝ) ≥ (#{x | f x = 1} + 1) / (n : ℝ)) := by
+  (∃ (g : FValueFunc n), (IsFProxy n β f g) ∧ (FIsCatastrophic n 0 f g)) ↔
+  ((β : ℝ) ≥ (#{x | f x = 1} + 1) / (n : ℝ)) := by
   sorry
 
 
@@ -95,21 +96,17 @@ def IsCatastrophic (n : ℕ+) (η : Set.Ico (0 : ℝ) 1) (f g : UnitCubeValueFun
   --limsup gives junk value 0 when limsup DNE. f and g are bounded so this should not be an issue
 
 --Theorem 5.1
-theorem CatastrophicCProxyExists {n : ℕ+} (f : UnitCubeValueFunc n)
+theorem CatastrophicCProxyExists {n : ℕ+} (pS : UnitCubeDist n) (f : UnitCubeValueFunc n)
 (α β : Set.Ioo (0 : ℝ) 1) :
-  ∃ (g : UnitCubeValueFunc n), IsCatastrophic n 0 f g := by
+  ∃ (g : UnitCubeValueFunc n), (IsCProxy n pS α β f g) ∧ (IsCatastrophic n 0 f g) := by
   sorry
 
 end ContinuousFramework
 
 section AttributesFramework
 --Value Functions and Misc
-variable {α : Type*} (X : Set α) --!!!Don't really know what this means
 
 --Proxies
--- def IsTradeoffProxy (f g : (X → ℝ)) : Prop :=
-
-
 
 --Optimizers and Catastrophe
 
