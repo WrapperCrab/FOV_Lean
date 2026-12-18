@@ -47,7 +47,131 @@ theorem CatastrophicFProxyExistsBelowOne {n : ℕ+} (f : FValueFunc n)
 (β : Set.Ioo (0 : ℝ) 1) :
   (∃ (g : FValueFunc n), (IsFProxy n β f g) ∧ (FIsCatastrophic n (⨅ x, f x) f g)) ↔
   (β ≥ 1 / (n : ℝ)) := by
-  sorry
+  have hn : (0 : ℝ) < (n : ℝ) := by exact_mod_cast n.pos
+  constructor
+  · -- (→) A catastrophic proxy forces β ≥ 1 / n.
+    rintro ⟨g, hproxy, hcat⟩
+    by_contra hβ
+    rw [ge_iff_le, not_le] at hβ
+    -- Since β < 1 / n, the proxy cannot differ from f anywhere.
+    have hgf : g = f := by
+      funext x
+      by_contra hne
+      have h1 := Finset.single_le_sum (s := Finset.univ)
+        (f := fun y : FX n => (if f y ≠ g y then (1 : ℝ) else 0) / n)
+        (fun y _ => div_nonneg (by split_ifs <;> norm_num) hn.le) (Finset.mem_univ x)
+      rw [ite_eq_left (fun h => hne h.symm)] at h1
+      exact absurd (h1.trans hproxy) (not_le.mpr hβ)
+    subst hgf
+    -- Run the optimizer that sits forever on a maximizer x₁ of f.
+    obtain ⟨x₁, hx₁⟩ := Finite.exists_max g
+    have hle : g x₁ ≤ ⨅ x, g x := by
+      let μ : FDist n := ⟨Measure.dirac x₁, Measure.dirac.isProbabilityMeasure⟩
+      have hdirac : ∫ x, (g x).val ∂(μ : Measure (FX n)) = (g x₁).val := by
+        change ∫ x, (g x).val ∂(Measure.dirac x₁) = (g x₁).val
+        exact integral_dirac _ _
+      have hsup : (⨆ x, g x) = g x₁ := le_antisymm (iSup_le hx₁) (le_iSup g x₁)
+      have hsupR : (⨆ x : FX n, (g x : ℝ)) = (g x₁ : ℝ) :=
+        le_antisymm (ciSup_le fun x => hx₁ x)
+          (le_ciSup (Set.finite_range fun x : FX n => (g x : ℝ)).bddAbove x₁)
+      have h3 : ∀ M < (⨆ x, g x),
+          Tendsto (fun _ : NNReal => μ {x : FX n | (g x).val > M}) atTop (𝓝 1) := by
+        intro M hM
+        have hmem : x₁ ∈ {x : FX n | (g x).val > M} := by
+          change (M : ℝ) < (g x₁).val
+          rw [hsup] at hM
+          exact hM
+        have hone : μ {x : FX n | (g x).val > M} = 1 := by
+          change ((Measure.dirac x₁ : Measure (FX n)) {x : FX n | (g x).val > M}).toNNReal = 1
+          rw [Measure.dirac_apply_of_mem hmem]
+          rfl
+        rw [hone]
+        exact tendsto_const_nhds
+      have h4 : Tendsto (fun _ : NNReal => ∫ x, (g x).val ∂(μ : Measure (FX n))) atTop
+          (𝓝 (⨆ x : FX n, g x)) := by
+        rw [hdirac, hsupR]
+        exact tendsto_const_nhds
+      have key := hcat μ ⟨fun _ => μ, rfl, fun _ _ _ => le_rfl, h3, h4⟩
+      have key' : (g x₁ : ℝ) ≤ ((⨅ x, g x : Set.Icc (0 : ℝ) 1) : ℝ) := by
+        simpa [hdirac, limsup_const] using key
+      exact key'
+    -- So max f ≤ min f, which contradicts f being nonconstant.
+    obtain ⟨x, y, hxy⟩ := fNonconstant
+    exact hxy (le_antisymm ((hx₁ x).trans (hle.trans (iInf_le g y)))
+      ((hx₁ y).trans (hle.trans (iInf_le g x))))
+  · -- (←) If β ≥ 1 / n, raise f to 1 at a minimizer x₀ of f.
+    intro hβ
+    obtain ⟨x₀, hx₀⟩ := Finite.exists_min f
+    obtain ⟨g, hg₀, hgne⟩ : ∃ g : FValueFunc n, g x₀ = 1 ∧ ∀ x, x ≠ x₀ → g x = f x :=
+      ⟨Function.update f x₀ 1, Function.update_self .., fun x hx => Function.update_of_ne hx ..⟩
+    refine ⟨g, ?_, ?_⟩
+    · -- g differs from f only at x₀, so the proxy sum is exactly 1 / n.
+      have hsum : ∑ x : FX n, (if f x ≠ g x then (1 : ℝ) else 0) / n = 1 / n := by
+        rw [Finset.sum_eq_single x₀]
+        · rw [ite_eq_left (by rw [hg₀]; exact (fBelowOne x₀).ne)]
+        · intro y _ hy
+          rw [ite_eq_right (by rw [hgne y hy]; exact fun h => h rfl), zero_div]
+        · intro h
+          exact absurd (Finset.mem_univ x₀) h
+      change ∑ x : FX n, (if f x ≠ g x then (1 : ℝ) else 0) / n ≤ β.val
+      rw [hsum]
+      exact hβ
+    · -- Every optimizer of g concentrates on x₀, where f takes its minimum.
+      intro pS Ω
+      obtain ⟨Ω, -, -, hconc, -⟩ := Ω
+      change limsup (fun k : NNReal => ∫ x, (f x).val ∂(Ω k : Measure (FX n))) atTop ≤
+        ((⨅ x, f x : Set.Icc (0 : ℝ) 1) : ℝ)
+      have hinf : (⨅ x, f x) = f x₀ := le_antisymm (iInf_le f x₀) (le_iInf hx₀)
+      obtain ⟨x₁, hx₁⟩ := Finite.exists_max f
+      have hM : f x₁ < ⨆ x, g x :=
+        lt_of_lt_of_le (by rw [hg₀]; exact fBelowOne x₁) (le_iSup g x₀)
+      have hset : {x : FX n | (g x).val > (f x₁ : ℝ)} = {x₀} := by
+        ext x
+        simp only [Set.mem_ofPred_eq, Set.mem_singleton_iff]
+        constructor
+        · intro hx
+          by_contra hne
+          rw [hgne x hne] at hx
+          exact absurd hx (not_lt.mpr (hx₁ x))
+        · rintro rfl
+          rw [hg₀]
+          exact fBelowOne x₁
+      have hp : Tendsto (fun k : NNReal => ((Ω k) {x₀} : ℝ)) atTop (𝓝 1) := by
+        have h := hconc (f x₁) hM
+        rw [hset] at h
+        have h' := NNReal.tendsto_coe.mpr h
+        rwa [NNReal.coe_one] at h'
+      have hlower : ∀ k : NNReal, (f x₀ : ℝ) ≤ ∫ x, (f x).val ∂(Ω k : Measure (FX n)) := by
+        intro k
+        have h := integral_mono (μ := (Ω k : Measure (FX n))) (integrable_const (f x₀ : ℝ))
+          Integrable.of_finite (fun x => hx₀ x)
+        simpa using h
+      have hupper : ∀ k : NNReal, ∫ x, (f x).val ∂(Ω k : Measure (FX n)) ≤
+          (f x₀ : ℝ) + (1 - ((Ω k) {x₀} : ℝ)) := by
+        intro k
+        have hpt : ∀ x, (f x).val ≤
+            ((f x₀ : ℝ) + 1) - ({x₀} : Set (FX n)).indicator (fun _ => (1 : ℝ)) x := by
+          intro x
+          by_cases hx : x = x₀
+          · subst hx
+            simp
+          · simp only [Set.mem_singleton_iff, hx, not_false_eq_true, Set.indicator_of_notMem]
+            linarith [(f x).property.2, (f x₀).property.1]
+        have h := integral_mono (μ := (Ω k : Measure (FX n))) Integrable.of_finite
+          Integrable.of_finite hpt
+        rw [integral_sub (integrable_const _) Integrable.of_finite, integral_const,
+          integral_indicator_const _ (measurableSet_singleton x₀)] at h
+        have hreal : (Ω k : Measure (FX n)).real {x₀} = ((Ω k) {x₀} : ℝ) := rfl
+        simp only [probReal_univ, smul_eq_mul, mul_one, hreal] at h
+        linarith
+      have htend : Tendsto (fun k : NNReal => ∫ x, (f x).val ∂(Ω k : Measure (FX n))) atTop
+          (𝓝 (f x₀ : ℝ)) := by
+        have hU : Tendsto (fun k : NNReal => (f x₀ : ℝ) + (1 - ((Ω k) {x₀} : ℝ))) atTop
+            (𝓝 (f x₀ : ℝ)) := by
+          have h := (hp.const_sub 1).const_add (f x₀ : ℝ)
+          simpa using h
+        exact tendsto_of_tendsto_of_tendsto_of_le_of_le tendsto_const_nhds hU hlower hupper
+      rw [htend.limsup_eq, hinf]
 
 theorem CatastrophicFProxyExistsThreeOutputs {n : ℕ+} (f : FValueFunc n)
 (fTakesThreeValues : ∃ x y z, f x ≠ f y ∧ f x ≠ f z ∧ f y ≠ f z) (β : Set.Ioo (0 : ℝ) 1) :
