@@ -228,6 +228,72 @@ theorem CatastrophicCProxyExists {n : ℕ+} (pS : UnitCubeDist n) (f : UnitCubeV
   ∃ (g : UnitCubeValueFunc n), (IsCProxy n pS α β f g) ∧ (CIsCatastrophic n 0 f g) := by
   sorry
 
+--The statement of CatastrophicCProxyExists is false as written. This is its negation.
+--Counterexample: n = 1, f the coordinate function, pS the point mass at the origin z, and
+--α = β = 1/2. If g is catastrophic, then f = 0 at every point where g = 1 (run the optimizer
+--that sits on that point forever). The only zero of f is z, so g z = 1 while f z = 0. Then z
+--lies in the set where f and g differ by more than α, and pS gives that set mass 1 > β.
+theorem NotCatastrophicCProxyExists :
+    ¬ (∀ {n : ℕ+} (pS : UnitCubeDist n) (f : UnitCubeValueFunc n) (α β : Set.Ioo (0 : ℝ) 1),
+      ∃ (g : UnitCubeValueFunc n), (IsCProxy n pS α β f g) ∧ (CIsCatastrophic n 0 f g)) := by
+  intro h
+  let z : UnitCube 1 := fun _ => 0
+  let pS : UnitCubeDist 1 := ⟨Measure.dirac z, Measure.dirac.isProbabilityMeasure⟩
+  let f : UnitCubeValueFunc 1 :=
+    ⟨fun x => x 0, continuous_apply 0, fun y => ⟨fun _ => y, rfl⟩⟩
+  obtain ⟨g, hproxy, hcat⟩ := h pS f ⟨1 / 2, by norm_num⟩ ⟨1 / 2, by norm_num⟩
+  -- g is surjective, so it takes the value 1 at some point xs.
+  obtain ⟨xs, hxs⟩ := g.property.2 1
+  -- The optimizer that sits on xs forever shows f xs = 0.
+  have hf0 : ((f.val xs : Set.Icc (0 : ℝ) 1) : ℝ) ≤ 0 := by
+    let μ : UnitCubeDist 1 := ⟨Measure.dirac xs, Measure.dirac.isProbabilityMeasure⟩
+    have hdirac : ∀ φ : UnitCube 1 → ℝ, ∫ x, φ x ∂(μ : Measure (UnitCube 1)) = φ xs := by
+      intro φ
+      change ∫ x, φ x ∂(Measure.dirac xs) = φ xs
+      exact integral_dirac _ _
+    have h3 : ∀ M < 1,
+        Tendsto (fun _ : NNReal => μ {x : UnitCube 1 | (g.val x).val > M}) atTop (𝓝 1) := by
+      intro M hM
+      have hmem : xs ∈ {x : UnitCube 1 | (g.val x).val > M} := by
+        change M < (g.val xs).val
+        rw [hxs]
+        exact hM
+      have hone : μ {x : UnitCube 1 | (g.val x).val > M} = 1 := by
+        change ((Measure.dirac xs : Measure (UnitCube 1))
+          {x : UnitCube 1 | (g.val x).val > M}).toNNReal = 1
+        rw [Measure.dirac_apply_of_mem hmem]
+        rfl
+      rw [hone]
+      exact tendsto_const_nhds
+    have h4 : Tendsto (fun _ : NNReal => ∫ x, (g.val x).val ∂(μ : Measure (UnitCube 1))) atTop
+        (𝓝 1) := by
+      rw [hdirac, hxs]
+      exact tendsto_const_nhds
+    have key := hcat μ ⟨fun _ => μ, rfl, fun _ _ _ => le_rfl, h3, h4⟩
+    simpa [hdirac, limsup_const] using key
+  -- The only zero of f is z, so xs = z.
+  have hxz : xs = z := by
+    funext i
+    have hi : i = 0 := Fin.ext (Nat.lt_one_iff.mp i.isLt)
+    rw [hi]
+    exact le_antisymm hf0 (xs 0).property.1
+  subst hxz
+  -- So z is a point where f and g differ by more than α = 1/2 ...
+  have hmem : z ∈ {x : UnitCube 1 | |(f.val x).val - (g.val x).val| > (1 / 2 : ℝ)} := by
+    change |((0 : Set.Icc (0 : ℝ) 1) : ℝ) - (g.val z).val| > 1 / 2
+    rw [hxs]
+    norm_num
+  -- ... and pS gives that set mass 1, which is not below β = 1/2.
+  have hone : pS {x : UnitCube 1 | |(f.val x).val - (g.val x).val| > (1 / 2 : ℝ)} = 1 := by
+    change ((Measure.dirac z : Measure (UnitCube 1))
+      {x : UnitCube 1 | |(f.val x).val - (g.val x).val| > (1 / 2 : ℝ)}).toNNReal = 1
+    rw [Measure.dirac_apply_of_mem hmem]
+    rfl
+  have hlt : ((pS {x : UnitCube 1 | |(f.val x).val - (g.val x).val| > (1 / 2 : ℝ)} : NNReal) : ℝ)
+      < 1 / 2 := hproxy
+  rw [hone] at hlt
+  norm_num at hlt
+
 end ContinuousFramework
 
 section AttributesFramework
