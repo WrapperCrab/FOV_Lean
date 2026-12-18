@@ -222,18 +222,224 @@ def CIsCatastrophic (n : ℕ+) (η : Set.Ico (0 : ℝ) 1) (f g : UnitCubeValueFu
   limsup (fun k : NNReal => ∫ x, (f.val x).val ∂(Ω.val k : Measure (UnitCube n))) atTop ≤ η
   --limsup gives junk value 0 when limsup DNE. f and g are bounded so this should not be an issue
 
+--Helper for both versions of Theorem 5.1: if f vanishes at a point z whose pS-mass is below β,
+--then f has a catastrophic proxy. The proxy lowers f by α and adds a bump of height 1 around z.
+theorem CatastrophicCProxyExistsOfZero {n : ℕ+} (pS : UnitCubeDist n) (f : UnitCubeValueFunc n)
+(α β : Set.Ioo (0 : ℝ) 1) (z : UnitCube n) (hz0 : f.val z = 0) (hzβ : pS {z} < β.val) :
+  ∃ (g : UnitCubeValueFunc n), (IsCProxy n pS α β f g) ∧ (CIsCatastrophic n 0 f g) := by
+  obtain ⟨hfc, hfs⟩ := f.property
+  have hα0 : 0 < α.val := α.property.1
+  have hα1 : α.val < 1 := α.property.2
+  have hFc : Continuous fun x : UnitCube n => (f.val x).val := continuous_subtypeVal.comp hfc
+  have hF0 : ∀ x, 0 ≤ (f.val x).val := fun x => (f.val x).property.1
+  have hF1 : ∀ x, (f.val x).val ≤ 1 := fun x => (f.val x).property.2
+  have hFz : (f.val z).val = 0 := by rw [hz0]; rfl
+  -- A second point w, where f takes the value α / 2.
+  obtain ⟨w, hw⟩ := hfs ⟨α.val / 2, by constructor <;> linarith⟩
+  have hFw : (f.val w).val = α.val / 2 := by rw [hw]
+  have hdwz : 0 < dist w z := by
+    refine dist_pos.mpr fun hwz => ?_
+    rw [hwz, hFz] at hFw
+    linarith
+  -- A radius δ whose closed ball around z has pS-mass below β.
+  obtain ⟨δ, hδ0, hδ⟩ : ∃ δ > 0, ((pS (Metric.closedBall z δ) : NNReal) : ℝ) < β.val := by
+    have hfin : ∃ R > 0, (pS : Measure (UnitCube n)) (Metric.cthickening R {z}) ≠ ⊤ :=
+      ⟨1, one_pos, measure_ne_top _ _⟩
+    have htend := tendsto_measure_cthickening_of_isClosed hfin isClosed_singleton
+    have hlt : (pS : Measure (UnitCube n)) {z} < ENNReal.ofReal β.val := by
+      rw [ENNReal.lt_ofReal_iff_toReal_lt (measure_ne_top _ _)]
+      exact hzβ
+    obtain ⟨ε, hε0, hε⟩ := Metric.eventually_nhds_iff.mp (htend.eventually (gt_mem_nhds hlt))
+    refine ⟨ε / 2, by linarith, ?_⟩
+    have h1 := hε (show dist (ε / 2) 0 < ε by
+      rw [Real.dist_eq, sub_zero, abs_of_pos (by linarith)]
+      linarith)
+    rw [Metric.cthickening_singleton z (by linarith)] at h1
+    exact ENNReal.toReal_lt_of_lt_ofReal h1
+  -- The proxy: lower f by α, then add a bump of height 1 and radius r around z.
+  obtain ⟨r, hr0, hrδ, hrw⟩ : ∃ r : ℝ, 0 < r ∧ r ≤ δ ∧ r ≤ dist w z :=
+    ⟨min δ (dist w z), lt_min hδ0 hdwz, min_le_left _ _, min_le_right _ _⟩
+  obtain ⟨G, hGdef⟩ : ∃ G : UnitCube n → ℝ, ∀ x,
+      G x = max (max ((f.val x).val - α.val) 0) (max (1 - dist x z / r) 0) := ⟨_, fun _ => rfl⟩
+  have hGc : Continuous G := by
+    have hG : G = fun x => max (max ((f.val x).val - α.val) 0) (max (1 - dist x z / r) 0) :=
+      funext hGdef
+    rw [hG]
+    exact ((hFc.sub continuous_const).max continuous_const).max
+      ((continuous_const.sub ((continuous_id.dist continuous_const).div_const r)).max
+        continuous_const)
+  have hG0 : ∀ x, 0 ≤ G x := fun x => by
+    rw [hGdef]
+    exact le_max_of_le_left (le_max_right _ _)
+  have hG1 : ∀ x, G x ≤ 1 := fun x => by
+    rw [hGdef]
+    have hd : 0 ≤ dist x z / r := div_nonneg dist_nonneg hr0.le
+    exact max_le (max_le (by linarith [hF1 x]) zero_le_one) (max_le (by linarith) zero_le_one)
+  have hGz : G z = 1 := by
+    rw [hGdef, hFz, dist_self, zero_div, sub_zero, zero_sub,
+      max_eq_right (by linarith : -α.val ≤ 0), max_eq_left zero_le_one, max_eq_right zero_le_one]
+  have hGw : G w = 0 := by
+    have h1 : 1 ≤ dist w z / r := (one_le_div hr0).mpr hrw
+    rw [hGdef, hFw, max_eq_right (by linarith : α.val / 2 - α.val ≤ 0),
+      max_eq_right (by linarith : 1 - dist w z / r ≤ 0), max_self]
+  -- Away from z (distance at least r), g is within α of f.
+  have hfar : ∀ x, r ≤ dist x z → |(f.val x).val - G x| ≤ α.val := by
+    intro x hx
+    have h1 : 1 ≤ dist x z / r := (one_le_div hr0).mpr hx
+    rw [hGdef, max_eq_right (by linarith : 1 - dist x z / r ≤ 0),
+      max_eq_left (le_max_right _ _)]
+    rcases le_total ((f.val x).val - α.val) 0 with h | h
+    · rw [max_eq_right h, sub_zero, abs_of_nonneg (hF0 x)]
+      linarith
+    · rw [max_eq_left h, sub_sub_cancel, abs_of_pos hα0]
+  -- Where g is above a level M ≥ 1 - α, we are within r * (1 - M) of z.
+  have hnear : ∀ M, 1 - α.val ≤ M → ∀ x, M < G x → dist x z < r * (1 - M) := by
+    intro M hM x hx
+    rw [hGdef] at hx
+    rcases lt_max_iff.mp hx with h | h
+    · rcases lt_max_iff.mp h with h' | h'
+      · linarith [hF1 x]
+      · linarith
+    · rcases lt_max_iff.mp h with h' | h'
+      · have h2 : dist x z / r < 1 - M := by linarith
+        rwa [div_lt_iff₀ hr0, mul_comm] at h2
+      · linarith
+  -- g is surjective by the intermediate value theorem, since g w = 0 and g z = 1.
+  have hsurj : Surjective fun x : UnitCube n => (⟨G x, hG0 x, hG1 x⟩ : Set.Icc (0 : ℝ) 1) := by
+    intro y
+    obtain ⟨x, hx⟩ := intermediate_value_univ w z hGc
+      (show y.val ∈ Set.Icc (G w) (G z) by rw [hGw, hGz]; exact y.property)
+    exact ⟨x, Subtype.ext hx⟩
+  refine ⟨⟨fun x => ⟨G x, hG0 x, hG1 x⟩, hGc.subtype_mk _, hsurj⟩, ?_, ?_⟩
+  · -- Proxy: f and g differ by more than α only inside the closed ball of radius δ around z.
+    have hsub : {x : UnitCube n | |(f.val x).val - G x| > α.val} ⊆ Metric.closedBall z δ := by
+      intro x hx
+      by_contra hnot
+      rw [Metric.mem_closedBall, not_le] at hnot
+      exact absurd (hfar x (hrδ.trans hnot.le)) (not_le.mpr hx)
+    exact lt_of_le_of_lt (NNReal.coe_le_coe.mpr (pS.apply_mono hsub)) hδ
+  · -- Catastrophe: every optimizer of g concentrates near z, where f is close to 0.
+    intro pS' Ω
+    obtain ⟨Ω, -, -, hconc, -⟩ := Ω
+    change limsup (fun k : NNReal => ∫ x, (f.val x).val ∂(Ω k : Measure (UnitCube n))) atTop ≤
+      ((0 : Set.Ico (0 : ℝ) 1) : ℝ)
+    have htend : Tendsto (fun k : NNReal => ∫ x, (f.val x).val ∂(Ω k : Measure (UnitCube n)))
+        atTop (𝓝 0) := by
+      rw [tendsto_order]
+      refine ⟨fun a ha => Eventually.of_forall fun k => lt_of_lt_of_le ha (integral_nonneg hF0),
+        fun a ha => ?_⟩
+      -- f < a / 2 within some distance δ' of z, and g > M forces that distance for M near 1.
+      obtain ⟨δ', hδ'0, hδ'⟩ := Metric.continuous_iff.mp hFc z (a / 2) (by linarith)
+      obtain ⟨M, hMα, hMδ, hM1⟩ : ∃ M : ℝ, 1 - α.val ≤ M ∧ 1 - δ' / r ≤ M ∧ M < 1 :=
+        ⟨max (1 - α.val) (1 - δ' / r), le_max_left _ _, le_max_right _ _,
+          max_lt (by linarith) (by linarith [div_pos hδ'0 hr0])⟩
+      have hMF : ∀ x, M < G x → (f.val x).val < a / 2 := by
+        intro x hx
+        have h1 := hnear M hMα x hx
+        have h2 : r * (1 - M) ≤ δ' := by
+          have h3 : 1 - M ≤ δ' / r := by linarith
+          calc r * (1 - M) ≤ r * (δ' / r) := mul_le_mul_of_nonneg_left h3 hr0.le
+            _ = δ' := mul_div_cancel₀ _ hr0.ne'
+        have h4 := hδ' x (lt_of_lt_of_le h1 h2)
+        rw [hFz, Real.dist_eq, sub_zero] at h4
+        exact lt_of_le_of_lt (le_abs_self _) h4
+      have hp : Tendsto (fun k : NNReal => ((Ω k) {x : UnitCube n | G x > M} : ℝ)) atTop
+          (𝓝 1) := by
+        have h0 : Tendsto (fun k : NNReal => (Ω k) {x : UnitCube n | G x > M}) atTop (𝓝 1) :=
+          hconc M hM1
+        have h' := NNReal.tendsto_coe.mpr h0
+        rwa [NNReal.coe_one] at h'
+      filter_upwards [hp.eventually (lt_mem_nhds (by linarith : 1 - a / 2 < 1))] with k hk
+      have hmeas : MeasurableSet {x : UnitCube n | G x > M} :=
+        (isOpen_lt continuous_const hGc).measurableSet
+      have hint : Integrable (fun x : UnitCube n => (f.val x).val) (Ω k : Measure (UnitCube n)) :=
+        Integrable.of_bound hFc.aestronglyMeasurable 1 (Eventually.of_forall fun x => by
+          rw [Real.norm_eq_abs, abs_of_nonneg (hF0 x)]
+          exact hF1 x)
+      have hpt : ∀ x, (f.val x).val ≤
+          (a / 2 + 1) - ({x : UnitCube n | G x > M}).indicator (fun _ => (1 : ℝ)) x := by
+        intro x
+        by_cases hx : M < G x
+        · rw [Set.indicator_of_mem (show x ∈ {x : UnitCube n | G x > M} from hx)]
+          linarith [hMF x hx]
+        · rw [Set.indicator_of_notMem (show x ∉ {x : UnitCube n | G x > M} from hx)]
+          linarith [hF1 x]
+      have hI : ∫ x, ((a / 2 + 1) - ({x : UnitCube n | G x > M}).indicator (fun _ => (1 : ℝ)) x)
+          ∂(Ω k : Measure (UnitCube n)) = (a / 2 + 1) - ((Ω k) {x : UnitCube n | G x > M} : ℝ) := by
+        rw [integral_sub (integrable_const _) ((integrable_const (1 : ℝ)).indicator hmeas),
+          integral_const, integral_indicator_const _ hmeas]
+        simp only [probReal_univ, smul_eq_mul, mul_one, one_mul]
+        rfl
+      have h := integral_mono (g := fun x => (a / 2 + 1) -
+        ({x : UnitCube n | G x > M}).indicator (fun _ => (1 : ℝ)) x) hint
+        ((integrable_const _).sub ((integrable_const (1 : ℝ)).indicator hmeas)) hpt
+      rw [hI] at h
+      linarith
+    rw [htend.limsup_eq]
+    rfl
+
 --Theorem 5.1
 theorem CatastrophicCProxyExists {n : ℕ+} (pS : UnitCubeDist n) (pSDensity : ∀ x, pS {x} = 0)
 (f : UnitCubeValueFunc n) (α β : Set.Ioo (0 : ℝ) 1) :
   ∃ (g : UnitCubeValueFunc n), (IsCProxy n pS α β f g) ∧ (CIsCatastrophic n 0 f g) := by
-  sorry
+  -- f is surjective, so it has a zero z, and z has pS-mass 0 < β.
+  obtain ⟨z, hz⟩ := f.property.2 0
+  refine CatastrophicCProxyExistsOfZero pS f α β z hz ?_
+  rw [pSDensity z]
+  exact β.property.1
 
 --Theorem 5.1 (no pdf requirement)
 theorem CatastrophicCProxyExistsGeneral {n : ℕ+} (pS : UnitCubeDist n) (f : UnitCubeValueFunc n)
 (α β : Set.Ioo (0 : ℝ) 1) :
   (∃ (g : UnitCubeValueFunc n), (IsCProxy n pS α β f g) ∧ (CIsCatastrophic n 0 f g)) ↔
   ∃ x₀, (f.val x₀ = 0) ∧ (pS {x₀} < β.val) := by
-  sorry
+  constructor
+  · -- (→) A catastrophic proxy g gives a zero of f with pS-mass below β.
+    rintro ⟨g, hproxy, hcat⟩
+    -- g is surjective, so it takes the value 1 at some point xs.
+    obtain ⟨xs, hxs⟩ := g.property.2 1
+    -- The optimizer that sits on xs forever shows f xs = 0.
+    have hf0 : (f.val xs).val ≤ 0 := by
+      let μ : UnitCubeDist n := ⟨Measure.dirac xs, Measure.dirac.isProbabilityMeasure⟩
+      have hdirac : ∀ φ : UnitCube n → ℝ, ∫ x, φ x ∂(μ : Measure (UnitCube n)) = φ xs := by
+        intro φ
+        change ∫ x, φ x ∂(Measure.dirac xs) = φ xs
+        exact integral_dirac _ _
+      have h3 : ∀ M < 1,
+          Tendsto (fun _ : NNReal => μ {x : UnitCube n | (g.val x).val > M}) atTop (𝓝 1) := by
+        intro M hM
+        have hmem : xs ∈ {x : UnitCube n | (g.val x).val > M} := by
+          change M < (g.val xs).val
+          rw [hxs]
+          exact hM
+        have hone : μ {x : UnitCube n | (g.val x).val > M} = 1 := by
+          change ((Measure.dirac xs : Measure (UnitCube n))
+            {x : UnitCube n | (g.val x).val > M}).toNNReal = 1
+          rw [Measure.dirac_apply_of_mem hmem]
+          rfl
+        rw [hone]
+        exact tendsto_const_nhds
+      have h4 : Tendsto (fun _ : NNReal => ∫ x, (g.val x).val ∂(μ : Measure (UnitCube n))) atTop
+          (𝓝 1) := by
+        rw [hdirac, hxs]
+        exact tendsto_const_nhds
+      have key := hcat μ ⟨fun _ => μ, rfl, fun _ _ _ => le_rfl, h3, h4⟩
+      simpa [hdirac, limsup_const] using key
+    have hfxs : f.val xs = 0 := Subtype.ext (le_antisymm hf0 (f.val xs).property.1)
+    refine ⟨xs, hfxs, ?_⟩
+    -- At xs, f = 0 and g = 1 differ by 1 > α, so pS {xs} is at most the mass of that set.
+    have hmem : xs ∈ {x : UnitCube n | |(f.val x).val - (g.val x).val| > α.val} := by
+      change |(f.val xs).val - (g.val xs).val| > α.val
+      rw [hfxs, hxs]
+      have h1 : |((0 : Set.Icc (0 : ℝ) 1) : ℝ) - ((1 : Set.Icc (0 : ℝ) 1) : ℝ)| = 1 := by
+        norm_num
+      rw [h1]
+      exact α.property.2
+    exact lt_of_le_of_lt
+      (NNReal.coe_le_coe.mpr (pS.apply_mono (Set.singleton_subset_iff.mpr hmem))) hproxy
+  · -- (←) This is the helper above.
+    rintro ⟨x₀, hx₀, hβ⟩
+    exact CatastrophicCProxyExistsOfZero pS f α β x₀ hx₀ hβ
 
 
 end ContinuousFramework
